@@ -126,6 +126,35 @@ const discountOfferScenarios = [
   ["is ordering a tiered cake for a wedding", "Bakery", "", 120, 380]
 ];
 
+const discountItems = [
+  ["jacket", 40, 160], ["bicycle", 100, 600], ["laptop", 200, 1000], ["sofa", 200, 1200],
+  ["train ticket", 20, 100], ["holiday suitcase", 40, 160], ["Christmas hamper", 20, 100],
+  ["party dress", 40, 180], ["garden table", 80, 360], ["concert ticket", 40, 180]
+];
+const discountRates = {
+  Easy: [5, 10, 20, 25],
+  Medium: [5, 10, 15, 20, 25, 30],
+  Hard: [5, 15, 20, 25, 30, 35]
+};
+const pounds = pence => money(pence / 100);
+const discountLabel = rate => rate.percent ? `${rate.percent}%` : `1/${rate.denominator}`;
+const fractionDiscount = () => ({ denominator: pick([3, 4, 5]) });
+const usesFractionDiscount = index => index % 4 < 2;
+
+function discountedPrice(min, max, rate, difficulty) {
+  const divisor = rate.percent ? 100 / gcd(rate.percent, 100) : rate.denominator;
+  const baseStep = { Easy: 1000, Medium: 500, Hard: 25 }[difficulty];
+  // Use exact pennies throughout, and whole-pound savings on Easy.
+  const savingStep = divisor * (difficulty === "Easy" ? 100 : 1);
+  const step = baseStep * savingStep / gcd(baseStep, savingStep);
+  const price = randStep(min * 100, max * 100, step);
+  const saving = rate.percent ? price * rate.percent / 100 : price / rate.denominator;
+  const calculation = rate.percent
+    ? `${rate.percent}% of ${pounds(price)} = ${pounds(saving)}`
+    : `${discountLabel(rate)} of ${pounds(price)} = ${pounds(price)} ÷ ${rate.denominator} = ${pounds(saving)}`;
+  return { price, saving, final: price - saving, calculation };
+}
+
 function twoWayTable(headings, labels, values) {
   return `<table class="data-table two-way-table"><thead><tr>${headings.map(label => `<th scope="col">${label}</th>`).join("")}</tr></thead><tbody>${values.map((row, i) => `<tr><th scope="row">${labels[i]}</th>${row.map(value => value === null ? '<td class="blank-cell"></td>' : `<td>${value}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
 }
@@ -363,45 +392,57 @@ const topics = {
     const answer = isCount ? ans : money(ans);
     return question(text, answer, `${pct}% of ${isCount ? base : money(base)} = ${isCount ? change : money(change)}. ${isCount ? base : money(base)} ${up ? "+" : "−"} ${isCount ? change : money(change)} = ${answer}.`, { styleId: `increase-${index % 8}` });
   }},
-  discounts: { group: "Percentages", label: "Discounts & VAT", make: (d, index = 0) => {
-    const discount = pick([10, 15, 20, 25, 30]), price = randInt(2, [10, 25, 60][difficultyScale[d] - 1]) * 20, saving = price * discount / 100, sale = price - saving;
-    const item = styleAt(["jacket", "bicycle", "laptop", "sofa", "train ticket", "holiday suitcase", "Christmas hamper", "party dress", "garden table", "concert ticket"], index);
-    return question(`A ${item} costs ${money(price)}. It is reduced by ${discount}%. What is the sale price?`, money(sale), `${discount}% of ${money(price)} = ${money(saving)}. ${money(price)} − ${money(saving)} = ${money(sale)}.`, { styleId: `discount-${index % 10}` });
+  discounts: { group: "Percentages", label: "Discounts and sale prices", make: (d, index = 0) => {
+    const rate = usesFractionDiscount(index) ? fractionDiscount() : { percent: pick(discountRates[d]) };
+    const [item, min, max] = styleAt(discountItems, index);
+    const { price, saving, final, calculation } = discountedPrice(min, Math.min(max, { Easy: 360, Medium: 600, Hard: 1200 }[d]), rate, d);
+    const task = index % 3;
+    const savingQuestion = "How much money is taken off the original price?";
+    const finalQuestion = "What is the sale price?";
+    const followUp = task === 0 ? savingQuestion : task === 1 ? finalQuestion : "";
+    const solution = `${calculation} off.${task === 0 ? "" : `\n${pounds(price)} − ${pounds(saving)} = ${pounds(final)}.`}`;
+    return question(`A ${item} normally costs ${pounds(price)}. The offer is ${discountLabel(rate)} off.`,
+      [pounds(saving), pounds(final), `a) Saving: ${pounds(saving)}; b) Sale price: ${pounds(final)}`][task], solution, {
+        marks: task === 0 ? 2 : 3, styleId: `discount-${index % discountItems.length}`, followUp,
+        ...(task === 2 ? { parts: [`a) ${savingQuestion}`, `b) ${finalQuestion}`] } : {})
+      });
   }},
   discountOffers: { group: "Percentages", label: "Comparing discount offers", make: (d, index = 0) => {
     const [scenario, seller, unit, min, max] = styleAt(discountOfferScenarios, index);
     const name = nameAt(index, 8);
-    const hard = d === "Hard";
-    const rates = { Easy: [5, 10, 20, 25], Medium: [5, 10, 15, 20, 25, 30], Hard: [8, 12, 15, 18, 22, 25] }[d];
-    const priceStep = { Easy: 2000, Medium: 500, Hard: 25 }[d];
+    const rates = discountRates[d];
     const labels = [`${seller} A`, `${seller} B`];
-    const pounds = pence => money(pence / 100);
-    let prices, discounts, savings, salePrices;
+    const task = index % 3;
+    const fractionIndex = usesFractionDiscount(index) ? index % 2 : -1;
+    let discounts, a, b;
     do {
-      prices = labels.map(() => randStep(min * 100, max * 100, priceStep));
-      const rate = pick(rates);
-      discounts = [rate, pick(rates.filter(value => value !== rate))];
-      savings = prices.map((price, i) => Math.round(price * discounts[i] / 100));
-      salePrices = prices.map((price, i) => price - savings[i]);
-    } while (prices[0] === prices[1] || savings[0] === savings[1] || salePrices[0] === salePrices[1]);
-    const biggerSaving = savings[0] > savings[1] ? 0 : 1;
-    const lowerPrice = salePrices[0] < salePrices[1] ? 0 : 1;
-    const difference = Math.abs(salePrices[0] - salePrices[1]);
+      const first = pick(rates);
+      discounts = [{ percent: first }, { percent: pick(rates.filter(rate => rate !== first)) }];
+      if (fractionIndex !== -1) {
+        const other = discounts[1 - fractionIndex].percent;
+        discounts[fractionIndex] = { denominator: pick([3, 4, 5].filter(value => value * other !== 100)) };
+      }
+      [a, b] = discounts.map(rate => discountedPrice(min, max, rate, d));
+    } while (a.price === b.price || a.saving === b.saving || a.final === b.final);
+    const deals = [a, b];
+    const biggerSaving = a.saving > b.saving ? 0 : 1;
+    const lowerPrice = a.final < b.final ? 0 : 1;
     const savingQuestion = "Which offer gives more money off? Show how you decide.";
-    const savingSteps = labels.map((label, i) => `${label}: ${discounts[i]}% of ${pounds(prices[i])} = ${pounds(savings[i])} off.`);
+    const finalQuestion = "Which offer is cheaper after the discount, and what is its final price?";
     const savingAnswer = `${labels[biggerSaving]} gives more money off.`;
-    const priceAnswer = `${labels[lowerPrice]} costs ${pounds(difference)} less after the discount.`;
-    const priceSteps = labels.map((label, i) => `${label}: ${pounds(prices[i])} − ${pounds(savings[i])} = ${pounds(salePrices[i])}.`);
+    const finalAnswer = `${labels[lowerPrice]} is cheaper at ${pounds(deals[lowerPrice].final)}${unit}.`;
+    const savingSteps = deals.map((deal, i) => `${labels[i]}: ${deal.calculation} off.`);
+    const priceSteps = deals.map((deal, i) => `${labels[i]}: ${pounds(deal.price)} − ${pounds(deal.saving)} = ${pounds(deal.final)}.`);
     return question(
       `${name} ${scenario}. They find these two deals.`,
-      hard ? `a) ${savingAnswer} b) ${priceAnswer}` : savingAnswer,
-      [...savingSteps, savingAnswer, ...(hard ? [...priceSteps, `${pounds(Math.max(...salePrices))} − ${pounds(Math.min(...salePrices))} = ${pounds(difference)}. ${priceAnswer}`] : [])].join("\n"),
+      [savingAnswer, finalAnswer, `a) ${savingAnswer} b) ${finalAnswer}`][task],
+      [...savingSteps, ...(task !== 1 ? [savingAnswer] : []), ...(task !== 0 ? [...priceSteps, finalAnswer] : [])].join("\n"),
       {
-        marks: hard ? 5 : 2, responseSize: hard ? "large" : "medium", boxedWorking: true,
+        marks: [2, 4, 5][task], responseSize: task === 2 ? "large" : "medium", boxedWorking: true,
         personName: name, styleId: `discount-offers-${index % discountOfferScenarios.length}`,
-        visual: `<div class="comparison-layout discount-offers">${labels.map((label, i) => `<div class="quote-card"><strong>${label}</strong><span>${pounds(prices[i])}${unit}</span><span class="offer-discount">${discounts[i]}% off</span></div>`).join("")}</div>`,
-        followUp: hard ? "Round each discount to the nearest penny before comparing." : savingQuestion,
-        ...(hard ? { parts: [`a) ${savingQuestion}`, "b) Which offer costs less after the discount, and by how much?"] } : {})
+        visual: `<div class="comparison-layout discount-offers">${labels.map((label, i) => `<div class="quote-card"><strong>${label}</strong><span>${pounds(deals[i].price)}${unit}</span><span class="offer-discount">${discountLabel(discounts[i])} off</span></div>`).join("")}</div>`,
+        followUp: task === 0 ? savingQuestion : task === 1 ? finalQuestion : "",
+        ...(task === 2 ? { parts: [`a) ${savingQuestion}`, `b) ${finalQuestion}`] } : {})
       }
     );
   }},
@@ -842,7 +883,7 @@ const noCalculatorKeys = new Set([
   "threeDigitSubtractionRegrouping",
   "fiveDigitSubtractionRegrouping",
   "addition", "subtraction", "multiplication", "division", "negatives", "rounding", "orderOperations", "wordToFigures",
-  "simplifyFractions", "fractionAmount", "compareFractions", "orderDecimals", "percentages", "discountOffers",
+  "simplifyFractions", "fractionAmount", "compareFractions", "orderDecimals", "percentages", "discounts", "discountOffers",
   "simplifyRatio", "sharingRatio", "subscriptionCompare", "simpleInterest", "time", "cookingFormula", "conversions", "perimeter", "area", "angles",
   "averages", "probability", "probabilityScale", "fractionConversionTable", "salesTable", "reviewSummaryTable", "ratioPercentageTable", "meanRangeCompare", "probabilityParts"
 ]);
@@ -992,13 +1033,14 @@ function generate() {
   const total = Number(els.count.value);
   const scenarioIndexes = {
     ratioPercentageTable: randInt(0, twoWayTableScenarios.length - 1),
+    discounts: randInt(0, discountItems.length - 1),
     discountOffers: randInt(0, discountOfferScenarios.length - 1)
   };
   const seenPrompts = new Set();
   const build = (key, index) => {
     if (!Object.hasOwn(scenarioIndexes, key)) return makeQuestion(key, index);
     const scenario = scenarioIndexes[key]++;
-    const signature = item => `${key}\n${item.text}\n${item.visual}`;
+    const signature = item => `${key}\n${item.text}\n${item.visual ?? ""}`;
     let item = makeQuestion(key, index, scenario);
     while (seenPrompts.has(signature(item))) item = makeQuestion(key, index, scenario);
     seenPrompts.add(signature(item));
