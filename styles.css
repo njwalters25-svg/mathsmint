@@ -190,6 +190,12 @@ fieldset.field { border: 0; margin-inline: 0; padding: 0; }
 .probability-scale i::before, .probability-scale i::after { content: ""; position: absolute; top: -4px; width: 1px; height: 11px; background: #80948c; }
 .probability-scale i::before { left: 0; }
 .probability-scale i::after { right: 0; }
+.scale-response { margin: 15px 0 0 47px; }
+.scale-response p, .answer-card .scale-response p { margin: 0; padding: 0; font-size: 13px; line-height: 1.55; }
+.scale-response svg { display: block; width: 100%; max-width: 560px; margin-top: 4px; color: var(--ink); }
+.scale-response svg path { fill: none; stroke: currentColor; stroke-width: 1.5; }
+.scale-response svg text { fill: currentColor; font-size: 15px; text-anchor: middle; }
+.scale-response svg .scale-mark { fill: currentColor; stroke-width: 3; }
 .answer-card { margin-bottom: 22px; padding: 20px 21px; border: 1.5px solid #cfdad5; border-radius: 11px; background: white; break-inside: avoid; }
 .answer-card h4 { margin: 4px 0 0; font-size: 13px; line-height: 1.55; }
 .answer-card .data-table, .answer-card .value-cards, .answer-card .column-subtraction, .answer-card .comparison-layout, .answer-card .formula-box, .answer-card .probability-scale, .answer-card .question-parts { display: none; }

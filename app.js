@@ -126,6 +126,19 @@ const discountOfferScenarios = [
   ["is ordering a tiered cake for a wedding", "Bakery", "", 120, 380]
 ];
 
+const probabilityComparisonScenarios = [
+  ["A flood model estimates the chance of flooding in the next 50 years.", "Town", "flood"],
+  ["A rail company estimates the chance that each route will have a delay tomorrow.", "Route", "have a delay"],
+  ["A school fair runs three games. Each game has a different chance of awarding a prize on one play.", "Game", "award a prize"],
+  ["A forecast gives the chance of rain tomorrow at three campsites.", "Campsite", "have rain"],
+  ["A delivery firm estimates the chance that a parcel arrives a day early with each service.", "Service", "deliver a parcel early"],
+  ["A garden centre estimates the chance that a seed of each type will sprout.", "Seed type", "sprout"],
+  ["A theatre estimates the chance that each upcoming show will sell out.", "Show", "sell out"],
+  ["A wildlife survey estimates the chance of seeing a fox on one visit to each park.", "Park", "have a fox sighting"],
+  ["A sports centre estimates the chance that an outdoor match will be cancelled this weekend at each venue.", "Venue", "have its match cancelled"],
+  ["A shop estimates the chance of each Christmas hamper selling out before the weekend.", "Hamper", "sell out"]
+];
+
 const discountItems = [
   ["jacket", 40, 160], ["bicycle", 100, 600], ["laptop", 200, 1000], ["sofa", 200, 1200],
   ["train ticket", 20, 100], ["holiday suitcase", 40, 160], ["Christmas hamper", 20, 100],
@@ -665,6 +678,29 @@ const topics = {
       visual: `<div class="probability-scale"><span>Impossible<br>0</span><i></i><span>Even chance<br>1/2</span><i></i><span>Certain<br>1</span></div>`
     });
   }},
+  probabilityComparison: { group: "Probability", label: "Comparing chances on a scale", make: (d, index = 0) => {
+    const [intro, group, event] = styleAt(probabilityComparisonScenarios, index);
+    const labels = ["A", "B", "C"].map(letter => `${group} ${letter}`);
+    const intervals = d === "Easy" ? 10 : d === "Medium" ? 20 : pick([12, 20]);
+    const pool = Array.from({ length: intervals - 1 }, (_, i) => i + 1);
+    const ticks = labels.map(() => pool.splice(randInt(0, pool.length - 1), 1)[0]);
+    const fractions = ticks.map(tick => d === "Easy" ? `${tick}/${intervals}` : simplify(tick, intervals));
+    const winner = ticks.indexOf(Math.max(...ticks));
+    const target = randInt(0, labels.length - 1);
+    const point = `Mark tick ${ticks[target]} after 0 to show ${fractions[target]}.`;
+    const comparison = labels.map((label, i) => `${label}: ${ticks[i]}/${intervals}`).join("; ");
+    return question(
+      `${intro}\n${labels.map((label, i) => `${label}: ${fractions[i]}`).join("\n")}`,
+      `a) ${labels[winner]}. b) Mark ${fractions[target]}.`,
+      `a) Compare the chances using the same denominator: ${comparison}. ${labels[winner]} has the largest numerator, so it is the most likely.\nb) The scale has ${intervals} equal intervals. ${point}`,
+      {
+        marks: 2, responseSize: "small", boxedWorking: true,
+        styleId: `probability-comparison-${index % probabilityComparisonScenarios.length}`,
+        parts: [`a) Which ${group.toLowerCase()} is most likely to ${event}?`, `b) Mark the probability for ${labels[target]} on the scale below.`],
+        scaleResponse: { intervals, tick: ticks[target], fraction: fractions[target] }
+      }
+    );
+  }},
   fractionConversionTable: { group: "Fractions", label: "Fraction, decimal & percentage", make: (difficulty, index = 0) => {
     const options = [[1,2],[1,4],[3,4],[1,5],[2,5]], [n, den] = pick(options), decimal = n/den, percentage = decimal*100;
     const text = styleAt([
@@ -885,13 +921,13 @@ const noCalculatorKeys = new Set([
   "addition", "subtraction", "multiplication", "division", "negatives", "rounding", "orderOperations", "wordToFigures",
   "simplifyFractions", "fractionAmount", "compareFractions", "orderDecimals", "percentages", "discounts", "discountOffers",
   "simplifyRatio", "sharingRatio", "subscriptionCompare", "simpleInterest", "time", "cookingFormula", "conversions", "perimeter", "area", "angles",
-  "averages", "probability", "probabilityScale", "fractionConversionTable", "salesTable", "reviewSummaryTable", "ratioPercentageTable", "meanRangeCompare", "probabilityParts"
+  "averages", "probability", "probabilityScale", "probabilityComparison", "fractionConversionTable", "salesTable", "reviewSummaryTable", "ratioPercentageTable", "meanRangeCompare", "probabilityParts"
 ]);
 const calculatorKeys = new Set([
   "decimalCalculations", "increase", "discounts", "discountOffers", "shopping", "budgets", "bestBuys", "profit", "sharedBillCheck",
   "volume", "mixedWeights", "compareServices", "journeyFormula", "proportionReliability", "ratioPercentageTable"
 ]);
-const variedFormatKeys = ["fractionConversionTable", "salesTable", "reviewSummaryTable", "ratioPercentageTable", "meanRangeCompare", "mixedWeights", "compareServices", "subscriptionCompare", "sharedBillCheck", "simpleInterest", "journeyFormula", "cookingFormula", "probabilityParts", "probabilityScale", "proportionReliability", "orderOperations", "wordToFigures", "discountOffers"];
+const variedFormatKeys = ["fractionConversionTable", "salesTable", "reviewSummaryTable", "ratioPercentageTable", "meanRangeCompare", "mixedWeights", "compareServices", "subscriptionCompare", "sharedBillCheck", "simpleInterest", "journeyFormula", "cookingFormula", "probabilityParts", "probabilityScale", "probabilityComparison", "proportionReliability", "orderOperations", "wordToFigures", "discountOffers"];
 const groupMixedPrefix = "mixed-group:";
 
 const state = { questions: [], topicKey: "mixed", difficulty: "Medium", calculatorMode: "Mixed", view: "worksheet" };
@@ -1033,6 +1069,7 @@ function generate() {
   const total = Number(els.count.value);
   const scenarioIndexes = {
     ratioPercentageTable: randInt(0, twoWayTableScenarios.length - 1),
+    probabilityComparison: randInt(0, probabilityComparisonScenarios.length - 1),
     discounts: randInt(0, discountItems.length - 1),
     discountOffers: randInt(0, discountOfferScenarios.length - 1)
   };
@@ -1086,25 +1123,37 @@ function sheetHeader(answerSheet = false) {
 function questionBody(q) {
   const visual = q.visual ? formatText(q.visual) : "";
   const followUp = q.followUp ? `<p class="question-follow-up">${formatText(q.followUp)}</p>` : "";
-  const parts = q.parts ? `<div class="question-parts">${q.parts.map(part => `<p>${formatText(part)}</p>`).join("")}</div>` : "";
+  const writtenParts = q.scaleResponse ? q.parts.slice(0, -1) : q.parts;
+  const parts = writtenParts ? `<div class="question-parts">${writtenParts.map(part => `<p>${formatText(part)}</p>`).join("")}</div>` : "";
   return visual + followUp + parts;
 }
 
 function answerLines(q) {
   if (q.answerVisual) return "";
   if (!q.parts?.length) return `<div class="answer-line">Answer</div>`;
+  if (q.scaleResponse) return '<div class="answer-line">Answer a)</div>';
   return `<div class="part-answer-lines">${q.parts.map((_, index) => `<div class="answer-line">Answer ${String.fromCharCode(97 + index)})</div>`).join("")}</div>`;
+}
+
+function scaleResponse(q, answered = false) {
+  if (!q.scaleResponse) return "";
+  const { intervals, tick, fraction } = q.scaleResponse;
+  const x = i => 20 + i * 420 / intervals;
+  const ticks = Array.from({ length: intervals + 1 }, (_, i) => `M${x(i)} 30v${i === 0 || i === intervals ? 16 : 10}`).join(" ");
+  const marker = answered ? `<path class="scale-mark" d="M${x(tick)} 19v18"></path><circle class="scale-mark" cx="${x(tick)}" cy="30" r="3"></circle>` : "";
+  const label = answered ? `Probability scale with ${fraction} marked` : "Unmarked probability scale from 0 to 1";
+  return `<div class="scale-response"><p>${formatText(q.parts.at(-1))}</p><svg viewBox="0 0 460 52" role="img" aria-label="${label}"><path d="M20 30h420 ${ticks}"></path><text x="20" y="20">0</text><text x="440" y="20">1</text>${marker}</svg></div>`;
 }
 
 function answerBody(q) {
   return q.answerVisual
     ? `<p class="table-answer-label"><strong>Completed table</strong></p>${q.answerVisual}`
-    : `${questionBody(q)}<p class="answer"><strong>Answer</strong>${formatText(q.answer)}</p>`;
+    : `${questionBody(q)}${scaleResponse(q, true)}<p class="answer"><strong>Answer</strong>${formatText(q.answer)}</p>`;
 }
 
 function workingArea(q) {
   const boxed = q.answerVisual || q.boxedWorking;
-  return `<div class="working-area ${q.responseSize}${boxed ? " boxed-working" : ""}"><span>${q.answerVisual ? "Show your working" : "Show your working and answer"}</span><div class="working-lines"></div>${answerLines(q)}</div>`;
+  return `<div class="working-area ${q.responseSize}${boxed ? " boxed-working" : ""}"><span>${q.answerVisual ? "Show your working" : q.scaleResponse ? "Show your working for a)" : "Show your working and answer"}</span><div class="working-lines"></div>${answerLines(q)}</div>${scaleResponse(q)}`;
 }
 
 function render() {
